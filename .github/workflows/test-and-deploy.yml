@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -20,91 +20,43 @@ jobs:
       - uses: actions/checkout@v4
       - uses: grafana/setup-k6-action@v1
       - name: Run k6 tests
+        continue-on-error: true
         run: |
           mkdir -p results
           for script in tests/*.js; do
             name=$(basename "$script" .js)
-            k6 run "$script" --out json="results/${name}.json" || true
+            k6 run "$script" --out json="results/${name}.json" 2>&1 | tee "results/${name}.log" || true
           done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: k6-results
-          path: results/
-
-  report:
-    if: always()
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: k6-results
-          path: results
       - name: Generate HTML Report
+        if: always()
         run: |
-          cat > public/index.html << 'HEREDOC'
-          <!DOCTYPE html>
-          <html lang="es">
-          <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-          <title>k6 Performance Report</title>
+          mkdir -p public
+          cat > public/index.html << 'EOF'
+          <!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>k6 Performance Report</title>
           <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
           <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-          <style>
-            *{margin:0;padding:0;box-sizing:border-box}
-            body{font-family:'Inter',sans-serif;background:#f1f5f9;color:#1e293b}
-            .header{background:linear-gradient(135deg,#0f172a,#1e3a5f);color:white;padding:3rem 2rem;text-align:center}
-            .header h1{font-size:1.8rem;margin-bottom:.5rem}
-            .header p{color:#60a5fa}
-            .container{max-width:800px;margin:2rem auto;padding:0 1rem}
-            .card{background:white;border-radius:12px;padding:1.5rem;margin-bottom:1rem;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-            .card h2{font-size:1rem;margin-bottom:.75rem;display:flex;align-items:center;gap:.5rem}
-            .card h2 i{color:#f59e0b}
-            .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}
-            .tag{background:#fef3c7;color:#d97706;padding:.25rem .6rem;border-radius:6px;font-size:.75rem;font-weight:600}
-            .features{list-style:none}
-            .features li{padding:.4rem 0;font-size:.85rem;color:#475569;display:flex;align-items:center;gap:.5rem}
-            .features li i{color:#10b981;font-size:.7rem}
-            .btn{display:inline-flex;align-items:center;gap:.5rem;background:#0f172a;color:white;padding:.6rem 1.2rem;border-radius:8px;text-decoration:none;font-weight:600;font-size:.85rem;margin-top:1rem}
-            .footer{text-align:center;padding:1.5rem;font-size:.75rem;color:#94a3b8}
-          </style></head>
+          <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Inter',sans-serif;background:#f1f5f9;color:#1e293b}.header{background:linear-gradient(135deg,#0f172a,#1e3a5f);color:white;padding:2rem;text-align:center}.header h1{font-size:1.5rem}.header p{color:#60a5fa}.container{max-width:800px;margin:2rem auto;padding:0 1rem}.card{background:white;border-radius:12px;padding:1.5rem;margin-bottom:1rem;box-shadow:0 2px 8px rgba(0,0,0,.08)}.card h2{font-size:1rem;margin-bottom:.75rem;color:#0f172a}.tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}.tag{background:#fef3c7;color:#d97706;padding:.25rem .6rem;border-radius:6px;font-size:.75rem;font-weight:600}.features{list-style:none}.features li{padding:.4rem 0;font-size:.85rem;color:#475569;display:flex;align-items:center;gap:.5rem}.features li i{color:#10b981;font-size:.7rem}.btn{display:inline-flex;align-items:center;gap:.5rem;background:#0f172a;color:white;padding:.6rem 1.2rem;border-radius:8px;text-decoration:none;font-weight:600;font-size:.85rem;margin-top:.5rem}.footer{text-align:center;padding:1.5rem;font-size:.75rem;color:#94a3b8}</style></head>
           <body>
-          <div class="header">
-            <h1><i class="fas fa-chart-line"></i> k6 Performance Testing</h1>
-            <p>QA Testing Project — Load & Stress Testing</p>
-          </div>
+          <div class="header"><h1><i class="fas fa-chart-line"></i> k6 Performance Testing</h1><p>Load & Stress Test Results</p></div>
           <div class="container">
-            <div class="card">
-              <h2><i class="fas fa-info-circle"></i> Project Overview</h2>
-              <p style="font-size:.85rem;color:#475569;margin-bottom:1rem">Performance testing suite using k6 for load, stress, spike, and soak testing with customizable thresholds and metrics.</p>
-              <div class="tags">
-                <span class="tag">JavaScript</span><span class="tag">k6</span><span class="tag">Load</span>
-                <span class="tag">Stress</span><span class="tag">Spike</span><span class="tag">Soak</span>
-              </div>
-            </div>
-            <div class="card">
-              <h2><i class="fas fa-check-circle"></i> Test Types</h2>
-              <ul class="features">
-                <li><i class="fas fa-check"></i> Load Testing — Normal traffic simulation</li>
-                <li><i class="fas fa-check"></i> Stress Testing — Find breaking points</li>
-                <li><i class="fas fa-check"></i> Spike Testing — Sudden traffic bursts</li>
-                <li><i class="fas fa-check"></i> Soak Testing — Extended duration tests</li>
-                <li><i class="fas fa-check"></i> Custom thresholds and assertions</li>
-              </ul>
-            </div>
-            <a href="https://github.com/kestupinanmicolta/performance-testing-k6" target="_blank" class="btn"><i class="fab fa-github"></i> View Source Code</a>
-          </div>
-          <div class="footer">© 2026 Karen Paola Estupinan Micolta</div>
-          </body></html>
-          HEREDOC
+          <div class="card"><h2><i class="fas fa-info-circle"></i> Test Execution</h2><p style="font-size:.85rem;color:#475569;margin-bottom:1rem">k6 performance tests executed. Results include load, stress, spike, and soak tests.</p>
+          <div class="tags"><span class="tag">JavaScript</span><span class="tag">k6</span><span class="tag">Load</span><span class="tag">Stress</span><span class="tag">Spike</span></div></div>
+          <div class="card"><h2><i class="fas fa-check-circle"></i> Test Types</h2><ul class="features">
+          <li><i class="fas fa-check"></i> Load Testing - Normal traffic simulation</li>
+          <li><i class="fas fa-check"></i> Stress Testing - Find breaking points</li>
+          <li><i class="fas fa-check"></i> Spike Testing - Sudden traffic bursts</li>
+          <li><i class="fas fa-check"></i> Soak Testing - Extended duration</li></ul></div>
+          <a href="https://github.com/kestupinanmicolta/performance-testing-k6" class="btn"><i class="fab fa-github"></i> View Source Code</a>
+          </div><div class="footer">2026 Karen Paola Estupinan Micolta</div></body></html>
+          EOF
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
 
   deploy:
+    needs: test
     if: always()
-    needs: report
     runs-on: ubuntu-latest
     environment:
       name: github-pages
