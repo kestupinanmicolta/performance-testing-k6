@@ -78,3 +78,5 @@ performance-testing-k6/
 | Stress | 0-200 | 7m | Límites del sistema |
 | Spike | 10-500 | 1m15s | Comportamiento ante picos |
 | Soak | 50 | 40m | Estabilidad a largo plazo |
+
+<!-- lastupdate: 2026-08-18 21:18 -->
