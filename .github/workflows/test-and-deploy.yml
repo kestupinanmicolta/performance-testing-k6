@@ -32,6 +32,7 @@ jobs:
           path: results/
 
   report:
+    if: always()
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -102,6 +103,7 @@ jobs:
           path: public
 
   deploy:
+    if: always()
     needs: report
     runs-on: ubuntu-latest
     environment:
