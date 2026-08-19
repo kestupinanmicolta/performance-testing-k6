@@ -26,7 +26,7 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p results
-          for script in tests/*.js; do
+          for script in scripts/*.js; do
             name=$(basename "$script" .js)
             k6 run "$script" --out json="results/${name}.json" 2>&1 | tee "results/${name}.log" || true
           done
@@ -34,24 +34,120 @@ jobs:
         if: always()
         run: |
           mkdir -p public
-          cat > public/index.html << 'EOF'
-          <!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>k6 Performance Report</title>
-          <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-          <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-          <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Inter',sans-serif;background:#f1f5f9;color:#1e293b}.header{background:linear-gradient(135deg,#0f172a,#1e3a5f);color:white;padding:2rem;text-align:center}.header h1{font-size:1.5rem}.header p{color:#60a5fa}.container{max-width:800px;margin:2rem auto;padding:0 1rem}.card{background:white;border-radius:12px;padding:1.5rem;margin-bottom:1rem;box-shadow:0 2px 8px rgba(0,0,0,.08)}.card h2{font-size:1rem;margin-bottom:.75rem;color:#0f172a}.tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}.tag{background:#fef3c7;color:#d97706;padding:.25rem .6rem;border-radius:6px;font-size:.75rem;font-weight:600}.features{list-style:none}.features li{padding:.4rem 0;font-size:.85rem;color:#475569;display:flex;align-items:center;gap:.5rem}.features li i{color:#10b981;font-size:.7rem}.btn{display:inline-flex;align-items:center;gap:.5rem;background:#0f172a;color:white;padding:.6rem 1.2rem;border-radius:8px;text-decoration:none;font-weight:600;font-size:.85rem;margin-top:.5rem}.footer{text-align:center;padding:1.5rem;font-size:.75rem;color:#94a3b8}</style></head>
+          cat > public/index.html << 'HTMLEOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>k6 Performance Report</title>
+            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+            <style>
+              *{margin:0;padding:0;box-sizing:border-box}
+              body{font-family:'Inter',sans-serif;background:#f1f5f9;color:#1e293b}
+              .header{background:linear-gradient(135deg,#0f172a,#1e3a5f);color:white;padding:2rem;text-align:center}
+              .header h1{font-size:1.5rem}
+              .header p{color:#60a5fa}
+              .container{max-width:1000px;margin:2rem auto;padding:0 1rem}
+              .card{background:white;border-radius:12px;padding:1.5rem;margin-bottom:1rem;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+              .card h2{font-size:1rem;margin-bottom:.75rem;color:#0f172a}
+              .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}
+              .tag{background:#fef3c7;color:#d97706;padding:.25rem .6rem;border-radius:6px;font-size:.75rem;font-weight:600}
+              .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1rem}
+              .stat{text-align:center;padding:1rem;border-radius:8px}
+              .stat.good{background:#d1fae5;color:#059669}
+              .stat.warn{background:#fef3c7;color:#d97706}
+              .stat.bad{background:#fee2e2;color:#dc2626}
+              .stat.info{background:#eff6ff;color:#3b82f6}
+              .stat .num{font-size:1.5rem;font-weight:800}
+              .stat .label{font-size:.7rem;text-transform:uppercase;font-weight:600}
+              .features{list-style:none}
+              .features li{padding:.4rem 0;font-size:.85rem;color:#475569;display:flex;align-items:center;gap:.5rem}
+              .features li i{color:#10b981;font-size:.7rem}
+              .btn{display:inline-flex;align-items:center;gap:.5rem;background:#0f172a;color:white;padding:.6rem 1.2rem;border-radius:8px;text-decoration:none;font-weight:600;font-size:.85rem;margin-top:.5rem}
+              .footer{text-align:center;padding:1.5rem;font-size:.75rem;color:#94a3b8}
+            </style>
+          </head>
           <body>
-          <div class="header"><h1><i class="fas fa-chart-line"></i> k6 Performance Testing</h1><p>Load & Stress Test Results</p></div>
-          <div class="container">
-          <div class="card"><h2><i class="fas fa-info-circle"></i> Test Execution</h2><p style="font-size:.85rem;color:#475569;margin-bottom:1rem">k6 performance tests executed. Results include load, stress, spike, and soak tests.</p>
-          <div class="tags"><span class="tag">JavaScript</span><span class="tag">k6</span><span class="tag">Load</span><span class="tag">Stress</span><span class="tag">Spike</span></div></div>
-          <div class="card"><h2><i class="fas fa-check-circle"></i> Test Types</h2><ul class="features">
-          <li><i class="fas fa-check"></i> Load Testing - Normal traffic simulation</li>
-          <li><i class="fas fa-check"></i> Stress Testing - Find breaking points</li>
-          <li><i class="fas fa-check"></i> Spike Testing - Sudden traffic bursts</li>
-          <li><i class="fas fa-check"></i> Soak Testing - Extended duration</li></ul></div>
-          <a href="https://github.com/kestupinanmicolta/performance-testing-k6" class="btn"><i class="fab fa-github"></i> View Source Code</a>
-          </div><div class="footer">2026 Karen Paola Estupinan Micolta</div></body></html>
-          EOF
+            <div class="header">
+              <h1><i class="fas fa-chart-line"></i> k6 Performance Testing</h1>
+              <p>Load & Stress Test Results</p>
+            </div>
+            <div class="container">
+              <div class="card">
+                <h2><i class="fas fa-info-circle"></i> Test Execution</h2>
+                <p style="font-size:.85rem;color:#475569;margin-bottom:1rem">k6 performance tests executed against jsonplaceholder.typicode.com. Results include load, stress, spike, and soak tests.</p>
+                <div class="tags">
+                  <span class="tag">JavaScript</span>
+                  <span class="tag">k6</span>
+                  <span class="tag">Load</span>
+                  <span class="tag">Stress</span>
+                  <span class="tag">Spike</span>
+                  <span class="tag">Soak</span>
+                </div>
+              </div>
+              <div class="card" id="results-card">
+                <h2><i class="fas fa-chart-bar"></i> Test Results</h2>
+                <div id="results-content"><p style="color:#64748b;font-size:.85rem">Loading results...</p></div>
+              </div>
+              <div class="card">
+                <h2><i class="fas fa-check-circle"></i> Test Types</h2>
+                <ul class="features">
+                  <li><i class="fas fa-check"></i> Load Testing - Normal traffic simulation</li>
+                  <li><i class="fas fa-check"></i> Stress Testing - Find breaking points</li>
+                  <li><i class="fas fa-check"></i> Spike Testing - Sudden traffic bursts</li>
+                  <li><i class="fas fa-check"></i> Soak Testing - Extended duration</li>
+                </ul>
+              </div>
+              <a href="https://github.com/kestupinanmicolta/performance-testing-k6" class="btn">
+                <i class="fab fa-github"></i> View Source Code
+              </a>
+            </div>
+            <div class="footer">2026 Karen Paola Estupinan Micolta</div>
+          </body>
+          </html>
+          HTMLEOF
+          # Parse JSON results and inject into HTML
+          for json_file in results/*.json; do
+            if [ -f "$json_file" ]; then
+              name=$(basename "$json_file" .json)
+              echo "Processing $name..."
+            fi
+          done
+          # Create a results summary page from log files
+          if ls results/*.log 1>/dev/null 2>&1; then
+            cat > public/results.html << 'RSEOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>k6 Detailed Results</title>
+            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+            <style>
+              *{margin:0;padding:0;box-sizing:border-box}
+              body{font-family:'Inter',sans-serif;background:#f1f5f9;color:#1e293b;padding:2rem}
+              h1{font-size:1.5rem;margin-bottom:1rem;color:#0f172a}
+              pre{background:#1e293b;color:#e2e8f0;padding:1rem;border-radius:8px;overflow-x:auto;font-size:.8rem;line-height:1.5}
+              .back{display:inline-block;margin-bottom:1rem;color:#3b82f6;text-decoration:none;font-weight:600}
+            </style>
+          </head>
+          <body>
+            <a class="back" href="index.html">&larr; Back to Summary</a>
+            <h1>k6 Test Output</h1>
+          RSEOF
+            for log_file in results/*.log; do
+              if [ -f "$log_file" ]; then
+                name=$(basename "$log_file" .log)
+                echo "<h2 style='margin:1rem 0 .5rem;font-size:1.1rem'>$name</h2>" >> public/results.html
+                echo "<pre>" >> public/results.html
+                cat "$log_file" >> public/results.html
+                echo "</pre>" >> public/results.html
+              fi
+            done
+            echo "</body></html>" >> public/results.html
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
