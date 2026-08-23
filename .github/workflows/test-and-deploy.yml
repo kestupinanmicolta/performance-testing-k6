@@ -28,13 +28,81 @@ jobs:
           mkdir -p results
           for script in scripts/*.js; do
             name=$(basename "$script" .js)
+            echo "Running $name..."
             k6 run "$script" --out json="results/${name}.json" 2>&1 | tee "results/${name}.log" || true
           done
       - name: Generate HTML Report
         if: always()
         run: |
           mkdir -p public
-          cat > public/index.html << 'HTMLEOF'
+
+          # Build results cards from log files
+          RESULTS_HTML=""
+          PASS_COUNT=0
+          FAIL_COUNT=0
+          TOTAL_SCRIPTS=0
+
+          for log_file in results/*.log; do
+            if [ ! -f "$log_file" ]; then continue; fi
+            name=$(basename "$log_file" .log)
+            TOTAL_SCRIPTS=$((TOTAL_SCRIPTS + 1))
+
+            # Extract metrics from log
+            total_reqs=$(grep -oP 'http_reqs\s+\K\d+' "$log_file" | tail -1 || echo "N/A")
+            fail_rate=$(grep -oP 'http_req_failed\s+\K[\d.]+' "$log_file" | tail -1 || echo "0")
+            avg_dur=$(grep -oP 'http_req_duration\s+avg=\K[\d.]+' "$log_file" | tail -1 || echo "N/A")
+            p95_dur=$(grep -oP 'http_req_duration\s+.*p\(95\)=\K[\d.]+' "$log_file" | tail -1 || echo "N/A")
+            max_dur=$(grep -oP 'http_req_duration\s+.*max=\K[\d.]+' "$log_file" | tail -1 || echo "N/A")
+            vus_max=$(grep -oP 'vus_max\s+\K\d+' "$log_file" | tail -1 || echo "N/A")
+
+            # Check thresholds
+            passed=$(grep -c "✓" "$log_file" 2>/dev/null || echo "0")
+            failed_checks=$(grep -c "✗" "$log_file" 2>/dev/null || echo "0")
+
+            if [ "$failed_checks" -gt 0 ]; then
+              status_class="warn"
+              status_icon="⚠"
+              status_text="Warning"
+              FAIL_COUNT=$((FAIL_COUNT + 1))
+            else
+              status_class="good"
+              status_icon="✓"
+              status_text="Passed"
+              PASS_COUNT=$((PASS_COUNT + 1))
+            fi
+
+            # Format fail rate as percentage
+            fail_pct=$(echo "$fail_rate" | awk '{printf "%.2f%%", $1 * 100}')
+
+            RESULTS_HTML="${RESULTS_HTML}
+            <div class='card'>
+              <h2><i class='fas fa-chart-line'></i> $(echo $name | sed 's/-/ /g' | sed 's/\b\(.\)/\u\1/g')</h2>
+              <div class='summary'>
+                <div class='stat ${status_class}'><div class='num'>${status_icon}</div><div class='label'>${status_text}</div></div>
+                <div class='stat info'><div class='num'>${total_reqs}</div><div class='label'>Requests</div></div>
+                <div class='stat info'><div class='num'>${vus_max}</div><div class='label'>Max VUs</div></div>
+                <div class='stat info'><div class='num'>${fail_pct}</div><div class='label'>Error Rate</div></div>
+              </div>
+              <div class='summary'>
+                <div class='stat info'><div class='num'>${avg_dur}ms</div><div class='label'>Avg Duration</div></div>
+                <div class='stat info'><div class='num'>${p95_dur}ms</div><div class='label'>P95 Duration</div></div>
+                <div class='stat info'><div class='num'>${max_dur}ms</div><div class='label'>Max Duration</div></div>
+              </div>
+              <details><summary style='cursor:pointer;color:#3b82f6;font-size:.85rem;margin-top:.5rem'>View Raw Output</summary>
+              <pre style='background:#1e293b;color:#e2e8f0;padding:.75rem;border-radius:6px;overflow-x:auto;font-size:.75rem;margin-top:.5rem;max-height:300px;overflow-y:auto'>$(cat "$log_file" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')</pre></details>
+            </div>"
+          done
+
+          # Determine overall status
+          if [ "$FAIL_COUNT" -eq 0 ]; then
+            overall_class="good"
+            overall_text="All Tests Passed"
+          else
+            overall_class="warn"
+            overall_text="${FAIL_COUNT} Test(s) with Warnings"
+          fi
+
+          cat > public/index.html << HTMLEOF
           <!DOCTYPE html>
           <html lang="en">
           <head>
@@ -48,20 +116,20 @@ jobs:
               body{font-family:'Inter',sans-serif;background:#f1f5f9;color:#1e293b}
               .header{background:linear-gradient(135deg,#0f172a,#1e3a5f);color:white;padding:2rem;text-align:center}
               .header h1{font-size:1.5rem}
-              .header p{color:#60a5fa}
+              .header p{color:#60a5fa;margin-top:.25rem}
               .container{max-width:1000px;margin:2rem auto;padding:0 1rem}
               .card{background:white;border-radius:12px;padding:1.5rem;margin-bottom:1rem;box-shadow:0 2px 8px rgba(0,0,0,.08)}
               .card h2{font-size:1rem;margin-bottom:.75rem;color:#0f172a}
-              .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}
-              .tag{background:#fef3c7;color:#d97706;padding:.25rem .6rem;border-radius:6px;font-size:.75rem;font-weight:600}
-              .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1rem}
-              .stat{text-align:center;padding:1rem;border-radius:8px}
+              .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin-bottom:1rem}
+              .stat{text-align:center;padding:.75rem .5rem;border-radius:8px}
               .stat.good{background:#d1fae5;color:#059669}
               .stat.warn{background:#fef3c7;color:#d97706}
-              .stat.bad{background:#fee2e2;color:#dc2626}
               .stat.info{background:#eff6ff;color:#3b82f6}
-              .stat .num{font-size:1.5rem;font-weight:800}
-              .stat .label{font-size:.7rem;text-transform:uppercase;font-weight:600}
+              .stat .num{font-size:1.3rem;font-weight:800}
+              .stat .label{font-size:.65rem;text-transform:uppercase;font-weight:600;margin-top:.1rem}
+              .overall{text-align:center;padding:1rem;border-radius:8px;margin-bottom:1.5rem;font-weight:700;font-size:1.1rem}
+              .overall.good{background:#d1fae5;color:#059669}
+              .overall.warn{background:#fef3c7;color:#d97706}
               .features{list-style:none}
               .features li{padding:.4rem 0;font-size:.85rem;color:#475569;display:flex;align-items:center;gap:.5rem}
               .features li i{color:#10b981;font-size:.7rem}
@@ -72,34 +140,27 @@ jobs:
           <body>
             <div class="header">
               <h1><i class="fas fa-chart-line"></i> k6 Performance Testing</h1>
-              <p>Load & Stress Test Results</p>
+              <p>API Load Test Results - jsonplaceholder.typicode.com</p>
             </div>
             <div class="container">
+              <div class="overall ${overall_class}"><i class="fas fa-check-circle"></i> ${overall_text}</div>
               <div class="card">
-                <h2><i class="fas fa-info-circle"></i> Test Execution</h2>
-                <p style="font-size:.85rem;color:#475569;margin-bottom:1rem">k6 performance tests executed against jsonplaceholder.typicode.com. Results include load, stress, spike, and soak tests.</p>
-                <div class="tags">
-                  <span class="tag">JavaScript</span>
-                  <span class="tag">k6</span>
-                  <span class="tag">Load</span>
-                  <span class="tag">Stress</span>
-                  <span class="tag">Spike</span>
-                  <span class="tag">Soak</span>
+                <h2><i class="fas fa-info-circle"></i> Test Suite Overview</h2>
+                <div class="summary">
+                  <div class="stat info"><div class="num'>${TOTAL_SCRIPTS}</div><div class="label'>Tests Run</div></div>
+                  <div class="stat good"><div class="num'>${PASS_COUNT}</div><div class="label'>Passed</div></div>
+                  <div class="stat warn"><div class="num'>${FAIL_COUNT}</div><div class="label'>Warnings</div></div>
+                  <div class="stat info"><div class="num'>5</div><div class="label'>Test Types</div></div>
                 </div>
-              </div>
-              <div class="card" id="results-card">
-                <h2><i class="fas fa-chart-bar"></i> Test Results</h2>
-                <div id="results-content"><p style="color:#64748b;font-size:.85rem">Loading results...</p></div>
-              </div>
-              <div class="card">
-                <h2><i class="fas fa-check-circle"></i> Test Types</h2>
                 <ul class="features">
-                  <li><i class="fas fa-check"></i> Load Testing - Normal traffic simulation</li>
-                  <li><i class="fas fa-check"></i> Stress Testing - Find breaking points</li>
-                  <li><i class="fas fa-check"></i> Spike Testing - Sudden traffic bursts</li>
-                  <li><i class="fas fa-check"></i> Soak Testing - Extended duration</li>
+                  <li><i class="fas fa-check"></i> Load Testing - Ramp to 20 VUs, 2 min sustained</li>
+                  <li><i class="fas fa-check"></i> Stress Testing - Ramp to 200 VUs to find breaking point</li>
+                  <li><i class="fas fa-check"></i> Spike Testing - Sudden burst to 500 VUs</li>
+                  <li><i class="fas fa-check"></i> Soak Testing - 50 VUs for 40 minutes</li>
+                  <li><i class="fas fa-check"></i> Workflow Testing - Multi-step API scenarios</li>
                 </ul>
               </div>
+              ${RESULTS_HTML}
               <a href="https://github.com/kestupinanmicolta/performance-testing-k6" class="btn">
                 <i class="fab fa-github"></i> View Source Code
               </a>
@@ -108,46 +169,6 @@ jobs:
           </body>
           </html>
           HTMLEOF
-          # Parse JSON results and inject into HTML
-          for json_file in results/*.json; do
-            if [ -f "$json_file" ]; then
-              name=$(basename "$json_file" .json)
-              echo "Processing $name..."
-            fi
-          done
-          # Create a results summary page from log files
-          if ls results/*.log 1>/dev/null 2>&1; then
-            cat > public/results.html << 'RSEOF'
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>k6 Detailed Results</title>
-            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-            <style>
-              *{margin:0;padding:0;box-sizing:border-box}
-              body{font-family:'Inter',sans-serif;background:#f1f5f9;color:#1e293b;padding:2rem}
-              h1{font-size:1.5rem;margin-bottom:1rem;color:#0f172a}
-              pre{background:#1e293b;color:#e2e8f0;padding:1rem;border-radius:8px;overflow-x:auto;font-size:.8rem;line-height:1.5}
-              .back{display:inline-block;margin-bottom:1rem;color:#3b82f6;text-decoration:none;font-weight:600}
-            </style>
-          </head>
-          <body>
-            <a class="back" href="index.html">&larr; Back to Summary</a>
-            <h1>k6 Test Output</h1>
-          RSEOF
-            for log_file in results/*.log; do
-              if [ -f "$log_file" ]; then
-                name=$(basename "$log_file" .log)
-                echo "<h2 style='margin:1rem 0 .5rem;font-size:1.1rem'>$name</h2>" >> public/results.html
-                echo "<pre>" >> public/results.html
-                cat "$log_file" >> public/results.html
-                echo "</pre>" >> public/results.html
-              fi
-            done
-            echo "</body></html>" >> public/results.html
-          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
